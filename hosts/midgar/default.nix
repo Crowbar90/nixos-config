@@ -1,8 +1,45 @@
 {
   config,
   pkgs,
+  lib,
   ...
-}: {
+}: let
+  sunshineConfig =
+    (pkgs.formats.keyValue {}).generate "sunshine.conf"
+    (builtins.removeAttrs config.services.sunshine.settings ["output_name"]);
+
+  sunshineWrapper = pkgs.writeShellScript "sunshine-wrapper" ''
+    cfg="$HOME/.config/sunshine/sunshine.conf"
+    ${pkgs.coreutils}/bin/mkdir -p "$HOME/.config/sunshine"
+    ${pkgs.coreutils}/bin/cp ${sunshineConfig} "$cfg"
+    ${pkgs.coreutils}/bin/chmod u+w "$cfg"
+    if [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+      for socket in "''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}"/wayland-*; do
+        if [ -S "$socket" ]; then
+          export WAYLAND_DISPLAY="''${socket##*/}"
+          break
+        fi
+      done
+    fi
+    output_name=""
+    for _ in 1 2 3 4 5; do
+      output_name="$(${lib.getExe pkgs.wlr-randr} --json 2>/dev/null | ${lib.getExe pkgs.jq} -r '.[] | select(.serial == "YPPY099C001L") | .name' | ${pkgs.coreutils}/bin/head -n1)"
+      if [ -z "$output_name" ]; then
+        output_name="$(${lib.getExe pkgs.wlr-randr} --json 2>/dev/null | ${lib.getExe pkgs.jq} -r '.[] | select(.name | startswith("DP-")) | .name' | ${pkgs.coreutils}/bin/head -n1)"
+      fi
+      [ -n "$output_name" ] && break
+      ${pkgs.coreutils}/bin/sleep 1
+    done
+    if [ -n "$output_name" ]; then
+      printf '\noutput_name = %s\n' "$output_name" >> "$cfg"
+    fi
+    exec ${
+      if config.services.sunshine.capSysAdmin
+      then "${config.security.wrapperDir}/sunshine"
+      else lib.getExe config.services.sunshine.package
+    } "$cfg"
+  '';
+in {
   imports = [
     ./hardware.nix
     ./disks.nix
@@ -47,7 +84,7 @@
     sunshine.enable = true;
   };
 
-  services.sunshine.settings.output_name = "DP-2";
+  systemd.user.services.sunshine.serviceConfig.ExecStart = lib.mkForce "${sunshineWrapper}";
 
   modules.obs-studio.enable = true;
 
@@ -114,7 +151,8 @@
 
       outputs = [
         {
-          name = "DP-2";
+          name = "DP-1";
+          serial = "YPPY099C001L";
           mode = "1920x1200";
           primary = true;
           position = {
@@ -124,6 +162,7 @@
         }
         {
           name = "HDMI-A-1";
+          serial = "0FFXD48F1MPL";
           mode = "1920x1200";
           position = {
             x = 1920;
