@@ -6,6 +6,16 @@
         description = "Output connector name, e.g. DP-2 or HDMI-A-1.";
       };
 
+      serial = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "YPPY099C001L";
+        description = ''
+          EDID serial number used to resolve the connector name at runtime.
+          Connector names such as DP-1/DP-2 can change between boots.
+        '';
+      };
+
       enable = lib.mkOption {
         type = lib.types.bool;
         default = true;

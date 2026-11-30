@@ -8,20 +8,40 @@
   desktop = config.modules.home.desktop;
   apps = desktop.apps;
 
-  outputCommand = output:
+  outputArgs = output:
     if !output.enable
-    then "wlr-randr --output '${output.name}' --off"
+    then "--off"
     else
-      "wlr-randr --output '${output.name}' --on"
+      "--on"
       + lib.optionalString (output.mode != null) " --mode ${output.mode}"
       + lib.optionalString (output.position != null)
       " --pos ${toString output.position.x},${toString output.position.y}"
       + lib.optionalString (output.scale != null) " --scale ${toString output.scale}"
       + lib.optionalString (output.transform != null) " --transform ${output.transform}";
 
-  primaryOutputs = lib.filter (output: output.enable && output.primary) desktop.outputs;
+  resolveOutput = output:
+    if output.serial == null
+    then lib.escapeShellArg output.name
+    else ''"$(${lib.getExe pkgs.wlr-randr} --json | ${lib.getExe pkgs.jq} -r --arg serial ${lib.escapeShellArg output.serial} '.[] | select(.serial == $serial) | .name' | ${pkgs.coreutils}/bin/head -n1)"'';
 
-  primaryCommand = output: "xrandr --output '${output.name}' --primary";
+  outputCommand = output: ''
+    output_name=${resolveOutput output}
+    if [ -n "$output_name" ]; then
+      ${lib.getExe pkgs.wlr-randr} --output "$output_name" ${outputArgs output} || true
+      ${lib.optionalString (output.enable && output.primary) ''
+      for _ in 1 2 3 4 5; do
+        ${lib.getExe pkgs.xrandr} --output "$output_name" --primary && break
+        ${pkgs.coreutils}/bin/sleep 0.2
+      done
+    ''}
+    fi
+  '';
+
+  outputsScript = pkgs.writeShellScript "labwc-outputs" (
+    lib.concatStringsSep "\n" (map outputCommand desktop.outputs)
+  );
+
+  primaryOutputs = lib.filter (output: output.enable && output.primary) desktop.outputs;
 in {
   options.modules.home.desktop.compositors.labwc.enable =
     lib.mkEnableOption "labwc for this user";
@@ -35,7 +55,7 @@ in {
         "XKB_DEFAULT_LAYOUT=${desktop.keyboard.layout}"
       ];
 
-      autostart = map outputCommand desktop.outputs ++ map primaryCommand primaryOutputs;
+      autostart = lib.optionals (desktop.outputs != []) ["${outputsScript}"];
 
       rc = {
         core =
@@ -82,7 +102,7 @@ in {
 
     home.packages =
       lib.optionals (desktop.outputs != []) [pkgs.wlr-randr]
-      ++ lib.optionals (primaryOutputs != []) [pkgs.xorg.xrandr];
+      ++ lib.optionals (primaryOutputs != []) [pkgs.xrandr];
 
     systemd.user.targets.labwc-session = {
       Unit.PropagatesStopTo = ["graphical-session.target"];
