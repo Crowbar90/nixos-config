@@ -79,6 +79,6 @@ in {
       ++ (lib.optionals cfg.opencode.enable [opencode])
       ++ (lib.optionals cfg.opencode.desktop.enable [opencode-desktop])
       ++ (lib.optionals cfg.jetbrains.toolbox.enable [jetbrains-toolbox])
-      ++ (lib.optionals cfg.jetbrains.rider.enable [jetbrains.rider]);
+      ++ (lib.optionals cfg.jetbrains.rider.enable [rider]);
   };
 }

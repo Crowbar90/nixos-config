@@ -29,10 +29,13 @@
     if [ -n "$output_name" ]; then
       ${lib.getExe pkgs.wlr-randr} --output "$output_name" ${outputArgs output} || true
       ${lib.optionalString (output.enable && output.primary) ''
-      for _ in 1 2 3 4 5; do
-        ${lib.getExe pkgs.xrandr} --output "$output_name" --primary && break
-        ${pkgs.coreutils}/bin/sleep 0.2
-      done
+      (
+        export DISPLAY="''${DISPLAY:-:0}"
+        for _ in $(${pkgs.coreutils}/bin/seq 1 80); do
+          ${lib.getExe pkgs.xrandr} --output "$output_name" --primary && exit 0
+          ${pkgs.coreutils}/bin/sleep 0.25
+        done
+      ) >/dev/null 2>&1 &
     ''}
     fi
   '';
