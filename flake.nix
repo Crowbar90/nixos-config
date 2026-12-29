@@ -2,13 +2,6 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # Known-good kernel/NVIDIA stack for midgar (gen 51: Linux 7.2.9 + NVIDIA 595.104.02).
-    # Keep separate from nixpkgs so the rest of the system can stay updated.
-    nixpkgs-gpu = {
-      url = "github:nixos/nixpkgs/7fd4004d0511991fff3a0524856a9be09e28c5f0";
-      flake = false;
-    };
-
     flake-parts.url = "github:hercules-ci/flake-parts";
 
     disko = {
