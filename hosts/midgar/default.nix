@@ -4,19 +4,6 @@
   lib,
   ...
 }: let
-  # NVIDIA 620.85.02 / Linux 7.4 triggers Xid 109/31 in NieR Replicant and makes
-  # the desktop sluggish. Pin only the gen 51 NVIDIA driver (595.104.02) and
-  # unpin the kernel as far as it builds: 595 does not compile against 7.4, so
-  # test Linux 7.3.11 instead.
-  nvidiaDriver = pkgs.linuxPackages_7_3.nvidiaPackages.mkDriver {
-    version = "595.104.02";
-    sha256_64bit = "sha256-5CHCAuTHn1jDx/MWG75xRU67PYiTb4ggWg4yfNBMWco=";
-    sha256_aarch64 = "sha256-PafStmwNMufeDp3VtpTGGCoW+53Gor/mieO1m1pI7gI=";
-    openSha256 = "sha256-FWk5ra2yjz8VAxAA8GXrSoeBj/XC1BKvsKsBKR09joE=";
-    settingsSha256 = "sha256-4Kxro6tvI5aX4nu2RspgyBsW+Jq3/VYjSAS5UGdzTCU=";
-    persistencedSha256 = "sha256-JsMLPqJuZwAtHngsQODMsmgO7F2tVkQ2arc7fYa2bwo=";
-  };
-
   sunshineConfig =
     (pkgs.formats.keyValue {}).generate "sunshine.conf"
     (builtins.removeAttrs config.services.sunshine.settings ["output_name"]);
@@ -129,8 +116,10 @@ in {
     ];
   };
 
+  # Test current NVIDIA 620.85.02 with Linux 7.3.11 to isolate the gen 52
+  # Xid 109/31 regression. 595 does not compile against Linux 7.4.
   boot.kernelPackages = pkgs.linuxPackages_7_3;
-  hardware.nvidia.package = nvidiaDriver;
+  hardware.nvidia.package = pkgs.linuxPackages_7_3.nvidiaPackages.production;
 
   hardware.enableRedistributableFirmware = true;
 
