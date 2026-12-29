@@ -1,9 +1,19 @@
 {
   config,
+  inputs,
   pkgs,
   lib,
   ...
 }: let
+  # NVIDIA 620.85.02 / Linux 7.4 triggers Xid 109/31 in NieR Replicant and makes
+  # the desktop sluggish. Pin the gen 51 GPU stack until that is resolved upstream.
+  gpuPkgs = import inputs.nixpkgs-gpu {
+    system = pkgs.stdenv.hostPlatform.system;
+    config = config.nixpkgs.config;
+  };
+
+  gpuKernelPackages = gpuPkgs.linuxPackages_latest;
+
   sunshineConfig =
     (pkgs.formats.keyValue {}).generate "sunshine.conf"
     (builtins.removeAttrs config.services.sunshine.settings ["output_name"]);
@@ -116,7 +126,51 @@ in {
     ];
   };
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  boot.kernelPackages = gpuKernelPackages;
+  hardware.nvidia.package = gpuKernelPackages.nvidiaPackages.production;
+
+  # The pinned 7.2.9 kernel predates nixpkgs's signed-module support, so its
+  # modules tree has no `modules.cer`. Use the legacy aggregator (without cert
+  # merging) on this host while the old kernel stack is pinned.
+  nixpkgs.overlays = [
+    (_final: prev: {
+      aggregateModules = modules:
+        prev.lib.makeOverridable (
+          {
+            name ? "kernel-modules",
+            ...
+          }:
+            prev.buildEnv {
+              inherit name;
+              paths = modules;
+              pathsToLink = ["/lib/modules" "/etc/depmod.d"];
+              postBuild = ''
+                source ${prev.stdenvNoCC}/setup
+
+                if ! test -d "$out/lib/modules"; then
+                  echo "No modules found."
+                  exit 0
+                fi
+
+                kernelVersion=$(cd $out/lib/modules && ls -d *)
+                if test "$(echo "$kernelVersion" | wc -w)" != 1; then
+                  echo "inconsistent kernel versions: $kernelVersion"
+                  exit 1
+                fi
+
+                echo "kernel version is $kernelVersion"
+
+                shopt -s extglob
+
+                if test -w $out/lib/modules/$kernelVersion; then
+                  rm -f $out/lib/modules/$kernelVersion/modules.!(builtin*|order*)
+                  ${prev.buildPackages.kmod}/bin/depmod -b $out -C $out/etc/depmod.d -a $kernelVersion
+                fi
+              '';
+            }
+        ) {};
+    })
+  ];
 
   hardware.enableRedistributableFirmware = true;
 
