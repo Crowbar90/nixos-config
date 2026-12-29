@@ -116,10 +116,7 @@ in {
     ];
   };
 
-  # Test current NVIDIA 620.85.02 with Linux 7.3.11 to isolate the gen 52
-  # Xid 109/31 regression. 595 does not compile against Linux 7.4.
-  boot.kernelPackages = pkgs.linuxPackages_7_3;
-  hardware.nvidia.package = pkgs.linuxPackages_7_3.nvidiaPackages.production;
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   hardware.enableRedistributableFirmware = true;
 
